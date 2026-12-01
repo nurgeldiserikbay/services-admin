@@ -21,10 +21,10 @@ export function adminBackendOrigin(raw:unknown):string|null{
   }catch{return null;}
 }
 
-export type ModerationCase=Readonly<{id:string;subjectKind:'professional'|'organization'|'review'|'affiliation';state:'triage'|'in_review'|'decision'|'appeal'|'closed';createdAt:string}>;
+export type ModerationCase=Readonly<{id:string;subjectKind:'professional'|'organization'|'review'|'affiliation'|'offer';state:'triage'|'in_review'|'decision'|'appeal'|'closed';createdAt:string}>;
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const KINDS=new Set(['professional','organization','review','affiliation']);
+const KINDS=new Set(['professional','organization','review','affiliation','offer']);
 const STATES=new Set(['triage','in_review','decision','appeal','closed']);
 
 /** Never forward an unvalidated backend payload to a browser-facing BFF. */
