@@ -31,6 +31,6 @@ export default async function ModerationPage(){
  if(!result)notFound();
  return <main style={{minHeight:'100vh',padding:'clamp(16px,4vw,48px)'}}>
    <div style={{display:'flex',justifyContent:'flex-end',marginBottom:16}}><AdminLogoutButton/></div>
-   <ModerationQueue items={result.items} decisionCsrf={process.env.SERVICES_ADMIN_ENABLE_MODERATION_DECISIONS==='enabled'?moderationCsrfToken(sealed):null}/>
+   <ModerationQueue items={result.items} decisionCsrf={process.env.SERVICES_ADMIN_ENABLE_MODERATION_DECISIONS==='enabled'?moderationCsrfToken(sealed):null} offerDecisionCsrf={process.env.SERVICES_ADMIN_ENABLE_OFFER_MODERATION_DECISIONS==='enabled'?moderationCsrfToken(sealed):null}/>
  </main>;
 }
