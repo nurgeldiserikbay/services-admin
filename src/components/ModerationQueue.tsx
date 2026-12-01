@@ -6,7 +6,7 @@ import styles from './ModerationQueue.module.css';
 import {ModerationDecisionForm} from './ModerationDecisionForm';
 
 const labels={
-  professional:'Маман',organization:'Компания',review:'Пікір',affiliation:'Байланыс',
+  professional:'Маман',organization:'Компания',review:'Пікір',affiliation:'Байланыс',offer:'Қызмет',
 } as const;
 const states={
   triage:'Алғашқы тексеру',in_review:'Қаралуда',decision:'Шешім',
