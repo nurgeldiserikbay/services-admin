@@ -1,7 +1,7 @@
 'use client';
 
 import {useState} from 'react';
-import type {ModerationCase} from '@/lib/admin-backend.server';
+import type {ModerationCase,OfferReviewDetail} from '@/lib/admin-backend.server';
 import styles from './ModerationQueue.module.css';
 import {ModerationDecisionForm} from './ModerationDecisionForm';
 import {OfferModerationDecisionForm} from './OfferModerationDecisionForm';
@@ -19,7 +19,7 @@ const states={
  * server BFF after session/MFA/scope verification; never pass bearer to props.
  * This component deliberately performs no fetch and grants no permissions.
  */
-export function ModerationQueue({items,decisionCsrf=null,offerDecisionCsrf=null}:{items:readonly ModerationCase[];decisionCsrf?:string|null;offerDecisionCsrf?:string|null}){
+export function ModerationQueue({items,decisionCsrf=null,offerDecisionCsrf=null,offerDetails={}}:{items:readonly ModerationCase[];decisionCsrf?:string|null;offerDecisionCsrf?:string|null;offerDetails?:Readonly<Record<string,OfferReviewDetail>>}){
   const [query,setQuery]=useState('');
   const [kind,setKind]=useState('all');
   const [state,setState]=useState('all');
@@ -77,7 +77,7 @@ export function ModerationQueue({items,decisionCsrf=null,offerDecisionCsrf=null}
               {new Date(item.createdAt).toLocaleString('kk-KZ',{timeZone:'UTC'})} UTC
             </time></td>
             <td><code className={styles.caseId} aria-label={`Жазба идентификаторы: ${item.id}`}>{item.id}</code></td>
-            {(decisionCsrf||offerDecisionCsrf)&&<td>{item.state==='decision'&&item.subjectKind==='professional'&&decisionCsrf?<ModerationDecisionForm caseId={item.id} csrf={decisionCsrf}/>:item.state==='decision'&&item.subjectKind==='offer'&&offerDecisionCsrf?<OfferModerationDecisionForm caseId={item.id} csrf={offerDecisionCsrf}/>:null}</td>}
+            {(decisionCsrf||offerDecisionCsrf)&&<td>{item.state==='decision'&&item.subjectKind==='professional'&&decisionCsrf?<ModerationDecisionForm caseId={item.id} csrf={decisionCsrf}/>:item.state==='decision'&&item.subjectKind==='offer'&&offerDecisionCsrf?<OfferModerationDecisionForm key={item.id+':'+(offerDetails[item.id]?.offer_revision??'unavailable')} caseId={item.id} csrf={offerDecisionCsrf} detail={offerDetails[item.id]??null}/>:null}</td>}
           </tr>)}</tbody>
         </table>
       </div>}
