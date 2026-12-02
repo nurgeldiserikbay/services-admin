@@ -5,3 +5,7 @@ export function submitModerationDecision(input:{origin:string;bearer:string;case
 export type OfferModerationDecisionBody={offer_id:string;offer_revision:number;decision:'APPROVE'|'REJECT'};
 export function validOfferModerationDecisionBody(body:unknown):body is OfferModerationDecisionBody;
 export function submitOfferModerationDecision(input:{origin:string;bearer:string;caseId:string;body:OfferModerationDecisionBody;transport?:typeof fetch}):Promise<'decided'|'conflict'|'unavailable'>;
+
+export type OfferReviewAdvanceBody={offer_id:string;offer_revision:number;state:'in_review'|'decision'};
+export function validOfferReviewAdvanceBody(body:unknown):body is OfferReviewAdvanceBody;
+export function submitOfferReviewAdvance(input:{origin:string;bearer:string;caseId:string;body:OfferReviewAdvanceBody;transport?:typeof fetch}):Promise<'advanced'|'conflict'|'unavailable'>;
