@@ -64,7 +64,8 @@ test('offer decision UI locks ambiguous results and checks acknowledgement',()=>
  assert.match(form,/receipt\.code!=='DECIDED'/);
  assert.match(form,/catch\{setDone\(true\)/);
  assert.match(queue,/item\.subjectKind==='offer'&&offerDecisionCsrf/);
- assert.match(queue,/OfferModerationDecisionForm caseId=\{item\.id\}/);
+ assert.match(queue,/OfferModerationDecisionForm key=\{[^\n]+?\} caseId=\{item\.id\} csrf=\{offerDecisionCsrf\} detail=\{offerDetails\[item\.id\]\?\?null\}/);
+ assert.match(form,/detail\?\.case_id===caseId&&detail\.state==='decision'&&detail\.current_revision===detail\.offer_revision/);
 });
 test('offer decision transport rejects wrong case and wrong offer',async()=>{
  for(const invalid of [{...receipt,case_id:randomUUID()},{...receipt,offer_id:randomUUID()}]){
