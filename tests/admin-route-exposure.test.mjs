@@ -20,6 +20,7 @@ test('no privileged admin HTTP route is accidentally mounted',()=>{
   'api/auth/logout/route.ts',
   'api/health/route.ts',
   'api/moderation/cases/[id]/decision/route.ts',
+  'api/moderation/cases/[id]/offer-advance/route.ts',
   'api/moderation/cases/[id]/offer-decision/route.ts',
   'api/moderation/cases/route.ts',
   'moderation/page.tsx',
@@ -33,6 +34,7 @@ test('privileged routes stay explicitly disabled without an approved BFF rollout
   'api/auth/logout/route.ts',
   'api/moderation/cases/route.ts',
   'api/moderation/cases/[id]/decision/route.ts',
+  'api/moderation/cases/[id]/offer-advance/route.ts',
   'api/moderation/cases/[id]/offer-decision/route.ts',
   'moderation/page.tsx',
  ]){
@@ -58,4 +60,14 @@ test('private moderation API denies cross-origin requests even without fetch met
  assert.match(source,/origin!==null&&origin!==request\.nextUrl\.origin/);
  assert.match(source,/site!==null&&site!=='same-origin'&&site!=='none'/);
  assert.match(source,/'Vary':'Cookie, Origin, Sec-Fetch-Site'/);
+});
+
+test('offer advance remains independently gated and requires session and CSRF',()=>{
+ const source=readFileSync(join(root,'api/moderation/cases/[id]/offer-advance/route.ts'),'utf8');
+ assert.match(source,/SERVICES_ADMIN_ENABLE_OFFER_MODERATION_ADVANCE!=='enabled'/);
+ assert.match(source,/origin!==request\.nextUrl\.origin/);
+ assert.match(source,/verifyModerationCsrf\(sealed,/);
+ assert.match(source,/bytes>256/);
+ assert.match(source,/fetchAdminModerationCases\(bearer\)/);
+ assert.match(source,/submitOfferReviewAdvance\(/);
 });
