@@ -4,7 +4,7 @@ import {ModerationQueue} from '@/components/ModerationQueue';
 import {AdminLogoutButton} from '@/components/AdminLogoutButton';
 import {moderationCsrfToken} from '@/lib/admin-moderation-csrf.server';
 import {ADMIN_SESSION_COOKIE,openAdminSession,readUniqueAdminCookie} from '@/lib/admin-session.server';
-import {fetchAdminModerationCases} from '@/lib/admin-backend.server';
+import {fetchAdminModerationCases,fetchAdminOfferDetail,type OfferReviewDetail} from '@/lib/admin-backend.server';
 
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -29,8 +29,20 @@ export default async function ModerationPage(){
  if(!bearer)notFound();
  const result=await fetchAdminModerationCases(bearer);
  if(!result)notFound();
+ const offerDecisionEnabled=process.env.SERVICES_ADMIN_ENABLE_OFFER_MODERATION_DECISIONS==='enabled';
+ const offerDetails:Record<string,OfferReviewDetail>={};
+ if(offerDecisionEnabled&&process.env.SERVICES_ADMIN_ENABLE_OFFER_MODERATION_DETAIL==='enabled'){
+  const cases=result.items.filter(item=>item.subjectKind==='offer'&&item.state==='decision');
+  // Bounded concurrent server-only requests; an unavailable detail never enables a decision.
+  for(let offset=0;offset<cases.length;offset+=5){
+   await Promise.all(cases.slice(offset,offset+5).map(async item=>{
+    const detail=await fetchAdminOfferDetail(bearer,item.id);
+    if(detail?.state==='decision')offerDetails[item.id]=detail;
+   }));
+  }
+ }
  return <main style={{minHeight:'100vh',padding:'clamp(16px,4vw,48px)'}}>
    <div style={{display:'flex',justifyContent:'flex-end',marginBottom:16}}><AdminLogoutButton/></div>
-   <ModerationQueue items={result.items} decisionCsrf={process.env.SERVICES_ADMIN_ENABLE_MODERATION_DECISIONS==='enabled'?moderationCsrfToken(sealed):null} offerDecisionCsrf={process.env.SERVICES_ADMIN_ENABLE_OFFER_MODERATION_DECISIONS==='enabled'?moderationCsrfToken(sealed):null}/>
+   <ModerationQueue items={result.items} decisionCsrf={process.env.SERVICES_ADMIN_ENABLE_MODERATION_DECISIONS==='enabled'?moderationCsrfToken(sealed):null} offerDecisionCsrf={offerDecisionEnabled?moderationCsrfToken(sealed):null} offerDetails={offerDetails}/>
  </main>;
 }
