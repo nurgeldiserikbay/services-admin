@@ -1,15 +1,16 @@
 'use client';
 import {useRef,useState} from 'react';
 import {useRouter} from 'next/navigation';
+import type {OfferReviewDetail} from '@/lib/admin-backend.server';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-export function OfferModerationDecisionForm({caseId,csrf}:{caseId:string;csrf:string}){
+export function OfferModerationDecisionForm({caseId,csrf,detail}:{caseId:string;csrf:string;detail?:OfferReviewDetail|null}){
  const router=useRouter();const sending=useRef(false);
- const [offer,setOffer]=useState(''),[version,setVersion]=useState('');
+ const offer=detail?.offer_id??'',version=String(detail?.offer_revision??'');
  const [decision,setDecision]=useState<'APPROVE'|'REJECT'>('REJECT');
  const [confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[done,setDone]=useState(false);
  const [message,setMessage]=useState('');
  const v=Number(version);
- const valid=UUID.test(offer)&&/^[1-9][0-9]{0,9}$/.test(version)&&Number.isSafeInteger(v)&&v<=2147483646;
+ const valid=detail?.case_id===caseId&&detail.state==='decision'&&detail.current_revision===detail.offer_revision&&UUID.test(offer)&&/^[1-9][0-9]{0,9}$/.test(version)&&Number.isSafeInteger(v)&&v<=2147483646;
  async function submit(event:React.FormEvent<HTMLFormElement>){
   event.preventDefault();if(!valid||!confirmed||sending.current||done)return;
   sending.current=true;setBusy(true);setMessage('');
@@ -26,8 +27,12 @@ export function OfferModerationDecisionForm({caseId,csrf}:{caseId:string;csrf:st
   finally{sending.current=false;setBusy(false);}
  }
  return <form onSubmit={submit}>
-  <label>Қызмет UUID-і <input value={offer} maxLength={36} autoComplete="off" spellCheck={false} disabled={busy||done} onChange={e=>{setOffer(e.target.value);setConfirmed(false);}} required/></label>
-  <label>Нұсқасы <input type="number" min={1} max={2147483646} step={1} value={version} disabled={busy||done} onChange={e=>{setVersion(e.target.value);setConfirmed(false);}} required/></label>
+  {detail?<dl>
+   <dt>Қызмет</dt><dd>{detail.title}</dd>
+   <dt>Бағасы</dt><dd>{detail.price_label??'Көрсетілмеген'}</dd>
+   <dt>Қызмет UUID-і</dt><dd><code>{offer}</code></dd>
+   <dt>Нұсқасы</dt><dd>{version}</dd>
+  </dl>:<p role="status">Қызметтің расталған деректері қолжетімсіз. Шешім қабылдау бұғатталған.</p>}
   <label>Шешім <select value={decision} disabled={busy||done} onChange={e=>{setDecision(e.target.value as 'APPROVE'|'REJECT');setConfirmed(false);}}>
    <option value="REJECT">Бас тарту</option><option value="APPROVE">Мақұлдау</option>
   </select></label>
