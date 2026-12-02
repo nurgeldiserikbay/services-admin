@@ -185,3 +185,86 @@ export async function revokeAdminBackendSession(bearer:unknown):Promise<boolean>
   return /^\s*\{\s*"status"\s*:\s*"revoked"\s*\}\s*$/.test(acknowledgement);
  }catch{return false;}
 }
+
+
+export type OfferReviewDetail=Readonly<{case_id:string;offer_id:string;offer_revision:number;current_revision:number;title:string;price_label:string|null;delivery_mode:'online';status:'DRAFT'|'PAUSED';state:'triage'|'in_review'|'decision'}>;
+export function validateOfferReviewDetail(payload:unknown,caseId:string):OfferReviewDetail|null{
+ if(!payload||typeof payload!=='object'||Array.isArray(payload)||Object.getPrototypeOf(payload)!==Object.prototype)return null;
+ const row=payload as Record<string,unknown>;
+ if(Object.keys(row).sort().join(',')!=='case_id,current_revision,delivery_mode,offer_id,offer_revision,price_label,state,status,title'||
+ row.case_id!==caseId.toLowerCase()||typeof row.offer_id!=='string'||!UUID.test(row.offer_id)||
+ typeof row.offer_revision!=='number'||!Number.isSafeInteger(row.offer_revision)||row.offer_revision<1||row.offer_revision>=2147483647||row.current_revision!==row.offer_revision||
+ typeof row.title!=='string'||row.title.trim().length<3||row.title.length>200||
+ !(row.price_label===null||typeof row.price_label==='string'&&row.price_label.length<=160)||
+ row.delivery_mode!=='online'||(row.status!=='DRAFT'&&row.status!=='PAUSED')||
+ (row.state!=='triage'&&row.state!=='in_review'&&row.state!=='decision'))return null;
+ return row as OfferReviewDetail;
+}
+
+export async function fetchAdminOfferDetail(
+  bearer:unknown,caseId:string,
+):Promise<OfferReviewDetail|null>{
+  const origin=adminBackendOrigin(process.env.SERVICES_BACKEND_INTERNAL_ORIGIN);
+  if(!UUID.test(caseId)||!origin||typeof bearer!=='string'||!TOKEN.test(bearer))return null;
+  try{
+    const response=await fetch(origin+'/v1/admin/moderation/cases/'+caseId.toLowerCase()+'/offer-detail',{
+      method:'GET',
+      headers:{Authorization:'Bearer '+bearer,Accept:'application/json'},
+      cache:'no-store',
+      credentials:'omit',
+      redirect:'error',
+      signal:AbortSignal.timeout(5000),
+    });
+    // Rejected upstream responses must not leave their bodies unread.
+    const deny=()=>{
+      // Best-effort cancellation must not delay rejection indefinitely.
+      if(response.body){
+        try{void response.body.cancel().catch(()=>{});}catch{/* stream may already be closed */}
+      }
+      return null;
+    };
+    // A partial (206) or otherwise non-200 success is not a complete queue snapshot.
+    if(response.status!==200||response.headers.has('content-range'))return deny();
+    // Privileged data must never be accepted from an upstream cacheable response.
+    const cacheControl=response.headers.get('cache-control')??'';
+    if(!/(?:^|,)\s*no-store\s*(?:,|$)/i.test(cacheControl)||
+       /(?:^|,)\s*(?:public|s-maxage\s*=)/i.test(cacheControl))return deny();
+    const contentType=response.headers.get('content-type')??'';
+    if(!/^application\/json(?:\s*;|\s*$)/i.test(contentType))return deny();
+    const length=response.headers.get('content-length');
+    if(length!==null&&(!/^\d+$/.test(length)||Number(length)>4096))return deny();
+    if(!response.body)return null;
+    const reader=response.body.getReader();
+    const chunks:Uint8Array[]=[];
+    let total=0;
+    let complete=false;
+    try{
+      while(true){
+        const {done,value}=await reader.read();
+        if(done){complete=true;break;}
+        if(!(value instanceof Uint8Array))return null;
+        total+=value.byteLength;
+        if(total>4096)return null;
+        chunks.push(value);
+      }
+    }finally{
+      if(!complete){
+        try{void reader.cancel().catch(()=>{});}catch{/* upstream may already be closed */}
+      }
+      reader.releaseLock();
+    }
+    // A declared length must match the complete stream, not merely stay below the cap.
+    // Reject truncated and overlong privileged snapshots alike.
+    if(length!==null&&Number(length)!==total)return null;
+    const bytes=new Uint8Array(total);
+    let offset=0;
+    for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+    const body=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+    // Disallow a UTF-8 BOM: privileged JSON must be an unambiguous UTF-8 document.
+    // TextDecoder normally strips BOMs, which could conceal an upstream mismatch.
+    if(bytes.length>=3&&bytes[0]===0xef&&bytes[1]===0xbb&&bytes[2]===0xbf)
+      return null;
+    const payload:unknown=JSON.parse(body);
+    return validateOfferReviewDetail(payload,caseId);
+  }catch{return null;}
+}
