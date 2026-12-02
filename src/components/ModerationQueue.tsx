@@ -5,6 +5,7 @@ import type {ModerationCase,OfferReviewDetail} from '@/lib/admin-backend.server'
 import styles from './ModerationQueue.module.css';
 import {ModerationDecisionForm} from './ModerationDecisionForm';
 import {OfferModerationDecisionForm} from './OfferModerationDecisionForm';
+import {OfferReviewAdvanceForm} from './OfferReviewAdvanceForm';
 
 const labels={
   professional:'Маман',organization:'Компания',review:'Пікір',affiliation:'Байланыс',offer:'Қызмет',
@@ -19,7 +20,7 @@ const states={
  * server BFF after session/MFA/scope verification; never pass bearer to props.
  * This component deliberately performs no fetch and grants no permissions.
  */
-export function ModerationQueue({items,decisionCsrf=null,offerDecisionCsrf=null,offerDetails={}}:{items:readonly ModerationCase[];decisionCsrf?:string|null;offerDecisionCsrf?:string|null;offerDetails?:Readonly<Record<string,OfferReviewDetail>>}){
+export function ModerationQueue({items,decisionCsrf=null,offerDecisionCsrf=null,offerAdvanceCsrf=null,offerDetails={}}:{items:readonly ModerationCase[];decisionCsrf?:string|null;offerDecisionCsrf?:string|null;offerAdvanceCsrf?:string|null;offerDetails?:Readonly<Record<string,OfferReviewDetail>>}){
   const [query,setQuery]=useState('');
   const [kind,setKind]=useState('all');
   const [state,setState]=useState('all');
@@ -69,7 +70,7 @@ export function ModerationQueue({items,decisionCsrf=null,offerDecisionCsrf=null,
         <table className={styles.table}>
           <caption className={styles.caption}>Осы беттегі сүзгіден өткен {visible.length} модерация жазбасы</caption>
           <thead><tr><th scope="col">Түрі</th><th scope="col">Күйі</th>
-            <th scope="col">Тіркелген уақыты</th><th scope="col">ID</th>{(decisionCsrf||offerDecisionCsrf)&&<th scope="col">Әрекет</th>}</tr></thead>
+            <th scope="col">Тіркелген уақыты</th><th scope="col">ID</th>{(decisionCsrf||offerDecisionCsrf||offerAdvanceCsrf)&&<th scope="col">Әрекет</th>}</tr></thead>
           <tbody>{visible.map(item=><tr key={item.id}>
             <td>{labels[item.subjectKind]}</td>
             <td><span className={styles.state}>{states[item.state]}</span></td>
@@ -77,7 +78,7 @@ export function ModerationQueue({items,decisionCsrf=null,offerDecisionCsrf=null,
               {new Date(item.createdAt).toLocaleString('kk-KZ',{timeZone:'UTC'})} UTC
             </time></td>
             <td><code className={styles.caseId} aria-label={`Жазба идентификаторы: ${item.id}`}>{item.id}</code></td>
-            {(decisionCsrf||offerDecisionCsrf)&&<td>{item.state==='decision'&&item.subjectKind==='professional'&&decisionCsrf?<ModerationDecisionForm caseId={item.id} csrf={decisionCsrf}/>:item.state==='decision'&&item.subjectKind==='offer'&&offerDecisionCsrf?<OfferModerationDecisionForm key={item.id+':'+(offerDetails[item.id]?.offer_revision??'unavailable')} caseId={item.id} csrf={offerDecisionCsrf} detail={offerDetails[item.id]??null}/>:null}</td>}
+            {(decisionCsrf||offerDecisionCsrf||offerAdvanceCsrf)&&<td>{item.state==='decision'&&item.subjectKind==='professional'&&decisionCsrf?<ModerationDecisionForm caseId={item.id} csrf={decisionCsrf}/>:item.state==='decision'&&item.subjectKind==='offer'&&offerDecisionCsrf?<OfferModerationDecisionForm key={item.id+':'+(offerDetails[item.id]?.offer_revision??'unavailable')} caseId={item.id} csrf={offerDecisionCsrf} detail={offerDetails[item.id]??null}/>:item.subjectKind==='offer'&&(item.state==='triage'||item.state==='in_review')&&offerAdvanceCsrf?<OfferReviewAdvanceForm key={item.id+':'+item.state+':'+(offerDetails[item.id]?.offer_revision??'unavailable')} caseId={item.id} csrf={offerAdvanceCsrf} detail={offerDetails[item.id]??null} state={item.state}/>:null}</td>}
           </tr>)}</tbody>
         </table>
       </div>}
