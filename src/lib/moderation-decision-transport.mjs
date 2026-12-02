@@ -114,3 +114,59 @@ export async function submitOfferModerationDecision({origin,bearer,caseId,body,t
   return 'decided';
  }catch{return 'unavailable';}
 }
+
+export function validOfferReviewAdvanceBody(body){
+ return !!body&&typeof body==='object'&&!Array.isArray(body)&&
+  Object.getPrototypeOf(body)===Object.prototype&&
+  Object.keys(body).sort().join(',')==='offer_id,offer_revision,state'&&
+  typeof body.offer_id==='string'&&UUID.test(body.offer_id)&&
+  Number.isInteger(body.offer_revision)&&body.offer_revision>=1&&body.offer_revision<=2147483646&&
+  ['in_review','decision'].includes(body.state);
+}
+export async function submitOfferReviewAdvance({origin,bearer,caseId,body,transport=fetch}){
+ if(typeof origin!=='string'||!/^https:\/\/[^/]+$/.test(origin)||
+    typeof bearer!=='string'||!TOKEN.test(bearer)||
+    typeof caseId!=='string'||!UUID.test(caseId)||!validOfferReviewAdvanceBody(body))
+  return 'unavailable';
+ const payload={offer_id:body.offer_id.toLowerCase(),offer_revision:body.offer_revision,state:body.state};
+ try{
+  const response=await transport(origin+'/v1/admin/moderation/cases/'+caseId.toLowerCase()+'/offer-advance',{
+   method:'POST',headers:{Authorization:'Bearer '+bearer,'Content-Type':'application/json',Accept:'application/json'},
+   body:JSON.stringify(payload),cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(5000),
+  });
+  if(response.status===409){if(response.body)void response.body.cancel().catch(()=>{});return 'conflict';}
+  if(response.status!==200||response.headers.has('content-range')||
+   !/^application\/json(?:\s*;|\s*$)/i.test(response.headers.get('content-type')??'')||
+   !/(?:^|,)\s*no-store\s*(?:,|$)/i.test(response.headers.get('cache-control')??'')||
+   /(?:^|,)\s*(?:public|s-maxage\s*=)/i.test(response.headers.get('cache-control')??'')){
+   if(response.body)void response.body.cancel().catch(()=>{});
+   return 'unavailable';
+  }
+  const length=response.headers.get('content-length');
+  if(length!==null&&(!/^\d+$/.test(length)||Number(length)>512))return 'unavailable';
+  if(!response.body)return 'unavailable';
+  const reader=response.body.getReader();
+  let text='',bytes=0,complete=false;
+  const decoder=new TextDecoder('utf-8',{fatal:true});
+  try{
+   while(true){
+    const {done,value}=await reader.read();if(done){complete=true;break;}
+    if(!(value instanceof Uint8Array))return 'unavailable';
+    bytes+=value.byteLength;if(bytes>512)return 'unavailable';
+    text+=decoder.decode(value,{stream:true});
+   }
+   text+=decoder.decode();
+  }finally{
+   if(!complete)await reader.cancel().catch(()=>{});
+   reader.releaseLock();
+  }
+  if(length!==null&&Number(length)!==bytes)return 'unavailable';
+  const receipt=JSON.parse(text);
+  if(!receipt||typeof receipt!=='object'||Array.isArray(receipt)||
+    Object.keys(receipt).sort().join(',')!=='case_id,offer_id,offer_revision,state'||
+    receipt.case_id!==caseId.toLowerCase()||receipt.offer_id!==payload.offer_id||
+    receipt.offer_revision!==payload.offer_revision||receipt.state!==payload.state)
+   return 'unavailable';
+  return 'advanced';
+ }catch{return 'unavailable';}
+}
