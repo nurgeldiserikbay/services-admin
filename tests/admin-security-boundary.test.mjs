@@ -111,13 +111,13 @@ test('privileged backend transport is restricted to server modules',()=>{
  const queue=readFileSync(new URL('../src/components/ModerationQueue.tsx',import.meta.url),'utf8');
  assert.match(transport,/^import 'server-only';/);
  assert.match(session,/^import 'server-only';/);
- assert.match(queue,/import type \{ModerationCase\} from '@\/lib\/admin-backend\.server'/);
+ assert.match(queue,/import type \{ModerationCase,OfferReviewDetail\} from '@\/lib\/admin-backend\.server'/);
  assert.doesNotMatch(queue,/import \{(?:fetchAdminModerationCases|revokeAdminBackendSession)/);
 });
 
 test('logout requires exact bounded backend revocation acknowledgement',()=>{
  const transport=readFileSync(new URL('../src/lib/admin-backend.server.ts',import.meta.url),'utf8');
- const revoke=transport.slice(transport.indexOf('export async function revokeAdminBackendSession'));
+ const revoke=transport.slice(transport.indexOf('export async function revokeAdminBackendSession'),transport.indexOf('export type OfferReviewDetail'));
  assert.match(revoke,/response\.status!==200/);
  assert.match(revoke,/content-type/);
  assert.match(revoke,/Number\(length\)>128/);
