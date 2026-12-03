@@ -195,8 +195,35 @@ jobs:
           for route in /moderation /api/moderation/cases; do
             test "$(curl --connect-timeout 2 --max-time 5 --silent -o /dev/null -w '%{http_code}' -H 'Cookie: __Host-services-admin-session=forged; __Host-services-admin-session=forged' "http://127.0.0.1:3103$route")" = $([ "$route" = /moderation ] && echo 200 || echo 404)
           done
+      - name: Verify explicitly enabled offer moderation mutations deny unauthenticated requests
+        env:
+          SERVICES_ADMIN_ENABLE_MODERATION_BFF: enabled
+          SERVICES_ADMIN_ENABLE_OFFER_MODERATION_ADVANCE: enabled
+          SERVICES_ADMIN_ENABLE_OFFER_MODERATION_DECISIONS: enabled
+        run: |
+          pnpm start --hostname 127.0.0.1 --port 3104 > "$RUNNER_TEMP/services-admin-offers.log" 2>&1 &
+          for attempt in {1..30}; do
+            if curl --connect-timeout 2 --max-time 3 --fail --silent http://127.0.0.1:3104/api/health >/dev/null; then break; fi
+            sleep 2
+          done
+          curl --connect-timeout 2 --max-time 5 --fail --silent http://127.0.0.1:3104/api/health >/dev/null
+          for action in offer-advance offer-decision; do
+            route="/api/moderation/cases/10000000-0000-4000-8000-000000000001/$action"
+            for cookie in '' '__Host-services-admin-session=forged' '__Host-services-admin-session=forged; __Host-services-admin-session=other'; do
+              for origin in http://127.0.0.1:3104 https://attacker.example; do
+                curl --connect-timeout 2 --max-time 5 --silent -D "$RUNNER_TEMP/admin-offer-denied-headers.txt" -o "$RUNNER_TEMP/admin-offer-denied-body.json" \
+                  -X POST -H "Origin: $origin" -H 'Sec-Fetch-Site: same-origin' -H "Cookie: $cookie" -H 'Content-Type: application/json' -H 'x-services-admin-csrf: forged' --data '{}' "http://127.0.0.1:3104$route"
+                grep -Eiq '^HTTP/[0-9.]+ 404' "$RUNNER_TEMP/admin-offer-denied-headers.txt"
+                grep -Eiq '^cache-control:.*no-store' "$RUNNER_TEMP/admin-offer-denied-headers.txt"
+                grep -Eiq '^x-robots-tag:.*noindex' "$RUNNER_TEMP/admin-offer-denied-headers.txt"
+                if grep -Eiq '^set-cookie:' "$RUNNER_TEMP/admin-offer-denied-headers.txt"; then exit 1; fi
+                node -e 'const a=require("node:assert/strict");a.deepEqual(JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")),{code:"NOT_FOUND"})' "$RUNNER_TEMP/admin-offer-denied-body.json"
+              done
+            done
+          done
       - name: Print admin server diagnostics on failure
         if: failure()
         run: |
           if [ -f "$RUNNER_TEMP/services-admin.log" ]; then tail -n 120 "$RUNNER_TEMP/services-admin.log"; fi
           if [ -f "$RUNNER_TEMP/services-admin-enabled.log" ]; then tail -n 120 "$RUNNER_TEMP/services-admin-enabled.log"; fi
+          if [ -f "$RUNNER_TEMP/services-admin-offers.log" ]; then tail -n 120 "$RUNNER_TEMP/services-admin-offers.log"; fi
