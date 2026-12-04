@@ -28,3 +28,23 @@ test('review moderation rejects bad receipts, cacheable replies and unsafe origi
  for(const origin of ['http://backend.example','https://user@backend.example','https://backend.example/path'])
   assert.equal(await submitReviewModeration({...input,origin,transport:async()=>assert.fail('no request')}),'unavailable');
 });
+
+test('review decision forwards only action-compatible reason codes',async()=>{
+ for(const reason_code of ['PERSONAL_DATA','ABUSE','SPAM','UNVERIFIED_EXPERIENCE','IRRELEVANT_CONTENT']){
+  const command={action:'HIDE',expected_state:'PUBLISHED',reason_code};
+  assert.equal(validReviewModerationBody(command),true);
+  assert.equal(await submitReviewModeration({...input,body:command,transport:async(url,options)=>{
+   assert.deepEqual(JSON.parse(options.body),command);
+   return response(JSON.stringify({id,status:'HIDDEN'}));
+  }}),'decided');
+ }
+ const publish={action:'PUBLISH',expected_state:'UNDER_REVIEW',reason_code:'POLICY_COMPLIANT'};
+ assert.equal(await submitReviewModeration({...input,body:publish,transport:async(url,options)=>{
+  assert.deepEqual(JSON.parse(options.body),publish);
+  return response(JSON.stringify({id,status:'PUBLISHED'}));
+ }}),'decided');
+ for(const command of [{...body,reason_code:'SPAM'},{action:'HIDE',expected_state:'PUBLISHED',reason_code:'POLICY_COMPLIANT'},{...publish,reason_code:'ABUSE'},{...publish,reason_code:null},{...publish,reason_code:'other'}]){
+  assert.equal(validReviewModerationBody(command),false);
+  assert.equal(await submitReviewModeration({...input,body:command,transport:async()=>assert.fail('invalid input must not reach backend')}),'unavailable');
+ }
+});
