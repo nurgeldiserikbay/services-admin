@@ -170,3 +170,50 @@ export async function submitOfferReviewAdvance({origin,bearer,caseId,body,transp
   return 'advanced';
  }catch{return 'unavailable';}
 }
+
+
+const REVIEW_TRANSITIONS=Object.freeze({START_REVIEW:{SUBMITTED:'UNDER_REVIEW'},PUBLISH:{UNDER_REVIEW:'PUBLISHED'},HIDE:{UNDER_REVIEW:'HIDDEN',PUBLISHED:'HIDDEN'}});
+export function validReviewModerationBody(body){
+ return !!body&&typeof body==='object'&&Object.getPrototypeOf(body)===Object.prototype&&
+  Reflect.ownKeys(body).length===2&&Object.keys(body).sort().join(',')==='action,expected_state'&&
+  Object.values(Object.getOwnPropertyDescriptors(body)).every(d=>Object.hasOwn(d,'value'))&&
+  typeof body.action==='string'&&Object.hasOwn(REVIEW_TRANSITIONS,body.action)&&
+  typeof body.expected_state==='string'&&Object.hasOwn(REVIEW_TRANSITIONS[body.action],body.expected_state);
+}
+export async function submitReviewModeration({origin,bearer,reviewId,body,transport=fetch}){
+ if(typeof origin!=='string'||typeof bearer!=='string'||!TOKEN.test(bearer)||
+    typeof reviewId!=='string'||!UUID.test(reviewId)||!validReviewModerationBody(body))return 'unavailable';
+ try{
+  const url=new URL(origin);
+  if(url.protocol!=='https:'||url.origin!==origin||url.username||url.password)return 'unavailable';
+  const payload={action:body.action,expected_state:body.expected_state};
+  const expected=REVIEW_TRANSITIONS[payload.action][payload.expected_state];
+  const response=await transport(origin+'/v1/admin/moderation/reviews/'+reviewId.toLowerCase()+'/decision',{
+   method:'POST',headers:{Authorization:'Bearer '+bearer,'Content-Type':'application/json',Accept:'application/json'},
+   body:JSON.stringify(payload),cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(5000),
+  });
+  const deny=(result='unavailable')=>{if(response.body)void response.body.cancel().catch(()=>{});return result;};
+  if(response.status===409)return deny('conflict');
+  if(response.status!==200||response.headers.has('content-range')||
+   !/^application\/json(?:\s*;|\s*$)/i.test(response.headers.get('content-type')??'')||
+   !/(?:^|,)\s*no-store\s*(?:,|$)/i.test(response.headers.get('cache-control')??'')||
+   /(?:^|,)\s*(?:public|s-maxage\s*=)/i.test(response.headers.get('cache-control')??''))return deny();
+  const length=response.headers.get('content-length');
+  if(length!==null&&(!/^\d+$/.test(length)||Number(length)>512))return deny();
+  if(!response.body)return 'unavailable';
+  const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
+  let text='',bytes=0,complete=false;
+  try{
+   while(true){const {done,value}=await reader.read();if(done){complete=true;break;}
+    if(!(value instanceof Uint8Array))return 'unavailable';
+    bytes+=value.byteLength;if(bytes>512)return 'unavailable';
+    text+=decoder.decode(value,{stream:true});}
+   text+=decoder.decode();
+  }finally{if(!complete)void reader.cancel().catch(()=>{});reader.releaseLock();}
+  if(length!==null&&Number(length)!==bytes)return 'unavailable';
+  // Exact receipt wire shape, including duplicate-key rejection.
+  const pattern=/^\s*\{\s*"id"\s*:\s*"([a-f0-9-]+)"\s*,\s*"status"\s*:\s*"([A-Z_]+)"\s*\}\s*$/;
+  const receipt=pattern.exec(text);
+  return receipt&&receipt[1]===reviewId.toLowerCase()&&receipt[2]===expected?'decided':'unavailable';
+ }catch{return 'unavailable';}
+}
