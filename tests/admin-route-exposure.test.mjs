@@ -86,3 +86,13 @@ test('review decision stays default-off with cookie, CSRF, strict origin and bou
  assert.match(source,/submitReviewModeration\(/);
  assert.doesNotMatch(source,/export (?:async )?function GET/);
 });
+
+test('review reason strict mode and UI preserve mandatory hide selection',()=>{
+ const source=readFileSync(join(root,'api/moderation/reviews/[id]/decision/route.ts'),'utf8');
+ assert.match(source,/SERVICES_ADMIN_REQUIRE_REVIEW_MODERATION_REASON==='enabled'/);
+ assert.ok(source.includes('new Set(keys).size!==keys.length'));
+ const component=readFileSync(new URL('../src/components/AdminReviewQueue.tsx',import.meta.url),'utf8');
+ assert.ok(component.includes("action==='HIDE'&&!hideReason"));
+ assert.ok(component.includes("action==='PUBLISH'?'POLICY_COMPLIANT'"));
+ assert.ok(component.includes('reason_code:reason'));
+});
