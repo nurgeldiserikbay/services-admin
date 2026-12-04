@@ -33,11 +33,14 @@ export async function POST(request:NextRequest,context:{params:Promise<{id:strin
    raw+=decoder.decode(value,{stream:true});}
   raw+=decoder.decode();
   if(length!==null&&Number(length)!==bytes)return reply(400,'INVALID_REQUEST');
-  // Exact two-field JSON, no duplicate keys or escaped property names.
-  if(!/^\s*\{\s*(?:"action"\s*:\s*"[A-Z_]+"\s*,\s*"expected_state"\s*:\s*"[A-Z_]+"|"expected_state"\s*:\s*"[A-Z_]+"\s*,\s*"action"\s*:\s*"[A-Z_]+")\s*\}\s*$/.test(raw))return reply(400,'INVALID_REQUEST');
+  // Only literal keys and enum strings; count keys before parsing to reject duplicates.
+  if(!/^\s*\{\s*"(?:action|expected_state|reason_code)"\s*:\s*"[A-Z_]+"(?:\s*,\s*"(?:action|expected_state|reason_code)"\s*:\s*"[A-Z_]+"){1,2}\s*\}\s*$/.test(raw))return reply(400,'INVALID_REQUEST');
+  const keys=[...raw.matchAll(/"(action|expected_state|reason_code)"\s*:/g)].map(match=>match[1]);
+  if(new Set(keys).size!==keys.length)return reply(400,'INVALID_REQUEST');
   body=JSON.parse(raw);
  }catch{return reply(400,'INVALID_REQUEST');}finally{reader.releaseLock();}
  if(!validReviewModerationBody(body))return reply(400,'INVALID_REQUEST');
+ if(process.env.SERVICES_ADMIN_REQUIRE_REVIEW_MODERATION_REASON==='enabled'&&body.action!=='START_REVIEW'&&!body.reason_code)return reply(400,'INVALID_REQUEST');
  // Review UUID is not a moderation-case UUID. Backend independently checks exact review scope and state.
  const backendOrigin=adminBackendOrigin(process.env.SERVICES_BACKEND_INTERNAL_ORIGIN);
  if(!backendOrigin)return reply(503,'UNAVAILABLE');
