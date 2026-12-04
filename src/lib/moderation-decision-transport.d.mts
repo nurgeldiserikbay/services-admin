@@ -9,3 +9,7 @@ export function submitOfferModerationDecision(input:{origin:string;bearer:string
 export type OfferReviewAdvanceBody={offer_id:string;offer_revision:number;state:'in_review'|'decision'};
 export function validOfferReviewAdvanceBody(body:unknown):body is OfferReviewAdvanceBody;
 export function submitOfferReviewAdvance(input:{origin:string;bearer:string;caseId:string;body:OfferReviewAdvanceBody;transport?:typeof fetch}):Promise<'advanced'|'conflict'|'unavailable'>;
+
+export type ReviewModerationBody={action:'START_REVIEW'|'PUBLISH'|'HIDE';expected_state:'SUBMITTED'|'UNDER_REVIEW'|'PUBLISHED'};
+export function validReviewModerationBody(body:unknown):body is ReviewModerationBody;
+export function submitReviewModeration(input:{origin:string;bearer:string;reviewId:string;body:ReviewModerationBody;transport?:typeof fetch}):Promise<'decided'|'conflict'|'unavailable'>;
