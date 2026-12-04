@@ -23,6 +23,7 @@ test('no privileged admin HTTP route is accidentally mounted',()=>{
   'api/moderation/cases/[id]/offer-advance/route.ts',
   'api/moderation/cases/[id]/offer-decision/route.ts',
   'api/moderation/cases/route.ts',
+  'api/moderation/reviews/[id]/decision/route.ts',
   'moderation/page.tsx',
   'page.tsx',
  ],
@@ -36,6 +37,7 @@ test('privileged routes stay explicitly disabled without an approved BFF rollout
   'api/moderation/cases/[id]/decision/route.ts',
   'api/moderation/cases/[id]/offer-advance/route.ts',
   'api/moderation/cases/[id]/offer-decision/route.ts',
+  'api/moderation/reviews/[id]/decision/route.ts',
   'moderation/page.tsx',
  ]){
   const source=readFileSync(join(root,route),'utf8');
@@ -70,4 +72,17 @@ test('offer advance remains independently gated and requires session and CSRF',(
  assert.match(source,/bytes>256/);
  assert.match(source,/fetchAdminModerationCases\(bearer\)/);
  assert.match(source,/submitOfferReviewAdvance\(/);
+});
+
+test('review decision stays default-off with cookie, CSRF, strict origin and bounded payload',()=>{
+ const source=readFileSync(join(root,'api/moderation/reviews/[id]/decision/route.ts'),'utf8');
+ assert.match(source,/SERVICES_ADMIN_ENABLE_REVIEW_MODERATION_DECISIONS!=='enabled'/);
+ assert.match(source,/origin!==request\.nextUrl\.origin/);
+ assert.match(source,/readUniqueAdminCookie/);
+ assert.match(source,/verifyModerationCsrf\(sealed,/);
+ assert.match(source,/bytes>256/);
+ assert.match(source,/Number\(length\)!==bytes/);
+ assert.match(source,/validReviewModerationBody\(body\)/);
+ assert.match(source,/submitReviewModeration\(/);
+ assert.doesNotMatch(source,/export (?:async )?function GET/);
 });
