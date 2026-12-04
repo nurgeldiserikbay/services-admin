@@ -270,7 +270,19 @@ export async function fetchAdminOfferDetail(
 }
 
 
-export type AdminReviewItem=Readonly<{id:string;status:'SUBMITTED'|'UNDER_REVIEW'|'PUBLISHED'|'HIDDEN';rating:number;comment:string|null;target:'professional'|'organization';createdAt:string;canModerate:boolean}>;
+const REPORT_REASON_CODES=['PERSONAL_DATA','ABUSE','SPAM','UNVERIFIED_EXPERIENCE','IRRELEVANT_CONTENT'] as const;
+export type AdminReviewReportCount=Readonly<{reasonCode:typeof REPORT_REASON_CODES[number];count:number}>;
+export function validAdminReportCounts(value:unknown):value is AdminReviewReportCount[]{
+ if(!Array.isArray(value)||value.length>REPORT_REASON_CODES.length)return false;
+ const seen=new Set<string>();
+ return value.every(row=>{
+  if(!row||typeof row!=='object'||Object.getPrototypeOf(row)!==Object.prototype||
+   Object.keys(row).sort().join(',')!=='count,reasonCode'||!REPORT_REASON_CODES.includes(row.reasonCode)||
+   seen.has(row.reasonCode)||!Number.isSafeInteger(row.count)||row.count<1)return false;
+  seen.add(row.reasonCode);return true;
+ });
+}
+export type AdminReviewItem=Readonly<{id:string;status:'SUBMITTED'|'UNDER_REVIEW'|'PUBLISHED'|'HIDDEN';rating:number;comment:string|null;target:'professional'|'organization';createdAt:string;canModerate:boolean;reportCounts?:AdminReviewReportCount[]}>;
 export function validateAdminReviewQueue(payload:unknown):{items:AdminReviewItem[]}|null{
  if(!payload||typeof payload!=='object'||Object.getPrototypeOf(payload)!==Object.prototype||Object.keys(payload).join(',')!=='items')return null;
  const raw=(payload as {items:unknown}).items;
@@ -278,7 +290,8 @@ export function validateAdminReviewQueue(payload:unknown):{items:AdminReviewItem
  const seen=new Set<string>();const items:AdminReviewItem[]=[];
  for(const item of raw){
   if(!item||typeof item!=='object'||Object.getPrototypeOf(item)!==Object.prototype||
-   Object.keys(item).sort().join(',')!=='canModerate,comment,createdAt,id,rating,status,target'||
+   !['canModerate,comment,createdAt,id,rating,status,target','canModerate,comment,createdAt,id,rating,reportCounts,status,target'].includes(Object.keys(item).sort().join(','))||
+   (Object.hasOwn(item,'reportCounts')&&!validAdminReportCounts(item.reportCounts))||
    typeof item.id!=='string'||!UUID.test(item.id)||seen.has(item.id.toLowerCase())||
    !['SUBMITTED','UNDER_REVIEW','PUBLISHED','HIDDEN'].includes(item.status)||
    !Number.isInteger(item.rating)||item.rating<1||item.rating>5||
