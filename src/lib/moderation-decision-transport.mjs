@@ -175,10 +175,11 @@ export async function submitOfferReviewAdvance({origin,bearer,caseId,body,transp
 const REVIEW_TRANSITIONS=Object.freeze({START_REVIEW:{SUBMITTED:'UNDER_REVIEW'},PUBLISH:{UNDER_REVIEW:'PUBLISHED'},HIDE:{UNDER_REVIEW:'HIDDEN',PUBLISHED:'HIDDEN'}});
 export function validReviewModerationBody(body){
  return !!body&&typeof body==='object'&&Object.getPrototypeOf(body)===Object.prototype&&
-  Reflect.ownKeys(body).length===2&&Object.keys(body).sort().join(',')==='action,expected_state'&&
+  Reflect.ownKeys(body).length===Object.keys(body).length&&['action,expected_state','action,expected_state,reason_code'].includes(Object.keys(body).sort().join(','))&&
   Object.values(Object.getOwnPropertyDescriptors(body)).every(d=>Object.hasOwn(d,'value'))&&
   typeof body.action==='string'&&Object.hasOwn(REVIEW_TRANSITIONS,body.action)&&
-  typeof body.expected_state==='string'&&Object.hasOwn(REVIEW_TRANSITIONS[body.action],body.expected_state);
+  typeof body.expected_state==='string'&&Object.hasOwn(REVIEW_TRANSITIONS[body.action],body.expected_state)&&
+  (!Object.hasOwn(body,'reason_code')||(body.action==='PUBLISH'&&body.reason_code==='POLICY_COMPLIANT')||(body.action==='HIDE'&&['PERSONAL_DATA','ABUSE','SPAM','UNVERIFIED_EXPERIENCE','IRRELEVANT_CONTENT'].includes(body.reason_code)));
 }
 export async function submitReviewModeration({origin,bearer,reviewId,body,transport=fetch}){
  if(typeof origin!=='string'||typeof bearer!=='string'||!TOKEN.test(bearer)||
@@ -186,7 +187,7 @@ export async function submitReviewModeration({origin,bearer,reviewId,body,transp
  try{
   const url=new URL(origin);
   if(url.protocol!=='https:'||url.origin!==origin||url.username||url.password)return 'unavailable';
-  const payload={action:body.action,expected_state:body.expected_state};
+  const payload={action:body.action,expected_state:body.expected_state,...(Object.hasOwn(body,'reason_code')?{reason_code:body.reason_code}:{})};
   const expected=REVIEW_TRANSITIONS[payload.action][payload.expected_state];
   const response=await transport(origin+'/v1/admin/moderation/reviews/'+reviewId.toLowerCase()+'/decision',{
    method:'POST',headers:{Authorization:'Bearer '+bearer,'Content-Type':'application/json',Accept:'application/json'},

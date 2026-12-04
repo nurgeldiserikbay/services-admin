@@ -10,6 +10,7 @@ export type OfferReviewAdvanceBody={offer_id:string;offer_revision:number;state:
 export function validOfferReviewAdvanceBody(body:unknown):body is OfferReviewAdvanceBody;
 export function submitOfferReviewAdvance(input:{origin:string;bearer:string;caseId:string;body:OfferReviewAdvanceBody;transport?:typeof fetch}):Promise<'advanced'|'conflict'|'unavailable'>;
 
-export type ReviewModerationBody={action:'START_REVIEW'|'PUBLISH'|'HIDE';expected_state:'SUBMITTED'|'UNDER_REVIEW'|'PUBLISHED'};
+export type ReviewModerationReason='PERSONAL_DATA'|'ABUSE'|'SPAM'|'UNVERIFIED_EXPERIENCE'|'IRRELEVANT_CONTENT'|'POLICY_COMPLIANT';
+export type ReviewModerationBody={action:'START_REVIEW'|'PUBLISH'|'HIDE';expected_state:'SUBMITTED'|'UNDER_REVIEW'|'PUBLISHED';reason_code?:ReviewModerationReason};
 export function validReviewModerationBody(body:unknown):body is ReviewModerationBody;
 export function submitReviewModeration(input:{origin:string;bearer:string;reviewId:string;body:ReviewModerationBody;transport?:typeof fetch}):Promise<'decided'|'conflict'|'unavailable'>;
