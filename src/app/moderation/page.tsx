@@ -1,10 +1,11 @@
 import {cookies,headers} from 'next/headers';
 import {notFound} from 'next/navigation';
+import {AdminReviewQueue} from '@/components/AdminReviewQueue';
 import {ModerationQueue} from '@/components/ModerationQueue';
 import {AdminLogoutButton} from '@/components/AdminLogoutButton';
 import {moderationCsrfToken} from '@/lib/admin-moderation-csrf.server';
 import {ADMIN_SESSION_COOKIE,openAdminSession,readUniqueAdminCookie} from '@/lib/admin-session.server';
-import {fetchAdminModerationCases,fetchAdminOfferDetail,type OfferReviewDetail} from '@/lib/admin-backend.server';
+import {fetchAdminModerationCases,fetchAdminOfferDetail,fetchAdminReviewQueue,type OfferReviewDetail} from '@/lib/admin-backend.server';
 
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -28,12 +29,13 @@ export default async function ModerationPage(){
  const bearer=openAdminSession(sealed);
  if(!bearer)notFound();
  const result=await fetchAdminModerationCases(bearer);
- if(!result)notFound();
+ const reviewQueue=process.env.SERVICES_ADMIN_ENABLE_REVIEW_QUEUE==='enabled'?await fetchAdminReviewQueue(bearer):null;
+ if(!result&&!reviewQueue)notFound();
  const offerDecisionEnabled=process.env.SERVICES_ADMIN_ENABLE_OFFER_MODERATION_DECISIONS==='enabled';
  const offerAdvanceEnabled=process.env.SERVICES_ADMIN_ENABLE_OFFER_MODERATION_ADVANCE==='enabled';
  const offerDetails:Record<string,OfferReviewDetail>={};
  if((offerDecisionEnabled||offerAdvanceEnabled)&&process.env.SERVICES_ADMIN_ENABLE_OFFER_MODERATION_DETAIL==='enabled'){
-  const cases=result.items.filter(item=>item.subjectKind==='offer'&&((offerDecisionEnabled&&item.state==='decision')||(offerAdvanceEnabled&&(item.state==='triage'||item.state==='in_review'))));
+  const cases=(result?.items??[]).filter(item=>item.subjectKind==='offer'&&((offerDecisionEnabled&&item.state==='decision')||(offerAdvanceEnabled&&(item.state==='triage'||item.state==='in_review'))));
   // Bounded concurrent server-only requests; an unavailable detail never enables a decision.
   for(let offset=0;offset<cases.length;offset+=5){
    await Promise.all(cases.slice(offset,offset+5).map(async item=>{
@@ -44,6 +46,7 @@ export default async function ModerationPage(){
  }
  return <main style={{minHeight:'100vh',padding:'clamp(16px,4vw,48px)'}}>
    <div style={{display:'flex',justifyContent:'flex-end',marginBottom:16}}><AdminLogoutButton/></div>
-   <ModerationQueue items={result.items} decisionCsrf={process.env.SERVICES_ADMIN_ENABLE_MODERATION_DECISIONS==='enabled'?moderationCsrfToken(sealed):null} offerDecisionCsrf={offerDecisionEnabled?moderationCsrfToken(sealed):null} offerAdvanceCsrf={offerAdvanceEnabled?moderationCsrfToken(sealed):null} offerDetails={offerDetails}/>
+   {result&&<ModerationQueue items={result.items} decisionCsrf={process.env.SERVICES_ADMIN_ENABLE_MODERATION_DECISIONS==='enabled'?moderationCsrfToken(sealed):null} offerDecisionCsrf={offerDecisionEnabled?moderationCsrfToken(sealed):null} offerAdvanceCsrf={offerAdvanceEnabled?moderationCsrfToken(sealed):null} offerDetails={offerDetails}/>}
+   {reviewQueue&&<AdminReviewQueue items={reviewQueue.items} csrf={process.env.SERVICES_ADMIN_ENABLE_REVIEW_MODERATION_DECISIONS==='enabled'?moderationCsrfToken(sealed):null}/>}
  </main>;
 }
