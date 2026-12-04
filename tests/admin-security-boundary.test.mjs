@@ -35,7 +35,10 @@ test('moderation workspace uses a page heading and server-only authorization gat
  assert.match(moderation,/SERVICES_ADMIN_ENABLE_MODERATION_BFF/);
  assert.match(moderation,/openAdminSession/);
  assert.match(moderation,/fetchAdminModerationCases\(bearer\)/);
- assert.match(moderation,/if\(!result\)notFound\(\)/);
+ assert.match(moderation,/if\(!result&&!reviewQueue\)notFound\(\)/);
+ assert.match(moderation,/if\(!bearer\)notFound\(\)/);
+ assert.match(moderation,/SERVICES_ADMIN_ENABLE_REVIEW_QUEUE==='enabled'\?await fetchAdminReviewQueue\(bearer\):null/);
+ assert.match(moderation,/reviewQueue&&<AdminReviewQueue items=\{reviewQueue.items\}/);
  assert.doesNotMatch(moderation,/localStorage|sessionStorage|dangerouslySetInnerHTML/);
 });
 
