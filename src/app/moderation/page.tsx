@@ -46,6 +46,7 @@ export default async function ModerationPage(){
  }
  return <main style={{minHeight:'100vh',padding:'clamp(16px,4vw,48px)'}}>
    <div style={{display:'flex',justifyContent:'flex-end',marginBottom:16}}><AdminLogoutButton/></div>
+   {!result&&reviewQueue&&<h1>Пікірлер модерациясы / Модерация отзывов</h1>}
    {result&&<ModerationQueue items={result.items} decisionCsrf={process.env.SERVICES_ADMIN_ENABLE_MODERATION_DECISIONS==='enabled'?moderationCsrfToken(sealed):null} offerDecisionCsrf={offerDecisionEnabled?moderationCsrfToken(sealed):null} offerAdvanceCsrf={offerAdvanceEnabled?moderationCsrfToken(sealed):null} offerDetails={offerDetails}/>}
    {reviewQueue&&<AdminReviewQueue items={reviewQueue.items} csrf={process.env.SERVICES_ADMIN_ENABLE_REVIEW_MODERATION_DECISIONS==='enabled'?moderationCsrfToken(sealed):null}/>}
  </main>;
