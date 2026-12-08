@@ -56,6 +56,7 @@ export async function exchangeTrustedAdminMfa(
     // Reject only non-string or oversized input before network access.
     typeof totpCode!=='string'||totpCode.length>16||
     !Number.isSafeInteger(now)||now<0)return null;
+ const callStartedAt=Date.now();
  try{
   const response=await fetch(origin+'/v1/admin/private/mfa/verify',{
    method:'POST',cache:'no-store',credentials:'omit',redirect:'error',
@@ -107,6 +108,8 @@ export async function exchangeTrustedAdminMfa(
   const strict=/^\{\s*"session_token"\s*:\s*"([A-Za-z0-9_-]{43})"\s*,\s*"expires_at"\s*:\s*([0-9]+)\s*\}$|^\{\s*"expires_at"\s*:\s*([0-9]+)\s*,\s*"session_token"\s*:\s*"([A-Za-z0-9_-]{43})"\s*\}$/;
   if(!strict.test(decoded))return null;
   const payload:unknown=JSON.parse(decoded);
-  return validatePrivateMfaSession(payload,now);
+  // The backend issues its 15-minute session while handling the request,
+  // so measure the bound from receipt: caller time plus elapsed network time.
+  return validatePrivateMfaSession(payload,now+Math.max(0,Date.now()-callStartedAt));
  }catch{return null;}
 }

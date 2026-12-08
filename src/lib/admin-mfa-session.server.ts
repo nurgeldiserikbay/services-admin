@@ -21,9 +21,11 @@ export async function prepareAdminMfaCookie(
  try{
   const receivedAt=now??clock();
   if(!Number.isSafeInteger(receivedAt)||receivedAt<startedAt)return null;
+  // The backend stamps its 15 minutes when it handles the request, i.e.
+  // after startedAt; bound the grant by the time we received it instead.
   // Round down remaining time after the network exchange.
   const maxAgeSeconds=Math.floor((grant.expiresAt-receivedAt)/1000);
-  if(grant.expiresAt<=receivedAt||grant.expiresAt>startedAt+900_000||
+  if(grant.expiresAt<=receivedAt||grant.expiresAt>receivedAt+900_000||
      maxAgeSeconds<1||maxAgeSeconds>900)return null;
   const sealedValue=sealAdminSession(grant.token,grant.expiresAt,receivedAt);
   return {sealedValue,maxAgeSeconds};

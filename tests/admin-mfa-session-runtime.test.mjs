@@ -87,3 +87,14 @@ test('MFA cookie TTL uses the remaining grant lifetime after network delay',asyn
   assert.equal(state.sealed,expected===null?0:1);
  }
 });
+
+test('a full 15-minute grant stamped by the backend after the request started is accepted',async()=>{
+ // Backend handles the request 300 ms after we sent it and stamps now+15 min.
+ state.grant={token,expiresAt:now+300+900_000};state.sealed=0;
+ let calls=0;
+ const result=await prepareAdminMfaCookie(token,'123456',undefined,()=>now+(calls++===0?0:500));
+ assert.equal(result?.maxAgeSeconds,899);
+ // ...but never more than 15 minutes from when we received it.
+ state.grant={token,expiresAt:now+500+900_001};calls=0;
+ assert.equal(await prepareAdminMfaCookie(token,'123456',undefined,()=>now+(calls++===0?0:500)),null);
+});

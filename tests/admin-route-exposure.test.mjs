@@ -17,13 +17,16 @@ test('no privileged admin HTTP route is accidentally mounted',()=>{
   .filter(path=>/^(route|page)\.(tsx?|jsx?)$/.test(path.split(/[\\/]/).at(-1)))
   .map(path=>relative(root,path).replaceAll('\\','/')).sort();
  assert.deepEqual(routes,[
+  'api/auth/login/route.ts',
   'api/auth/logout/route.ts',
   'api/health/route.ts',
+  'api/moderation/cases/[id]/claim/route.ts',
   'api/moderation/cases/[id]/decision/route.ts',
   'api/moderation/cases/[id]/offer-advance/route.ts',
   'api/moderation/cases/[id]/offer-decision/route.ts',
   'api/moderation/cases/route.ts',
   'api/moderation/reviews/[id]/decision/route.ts',
+  'login/page.tsx',
   'moderation/page.tsx',
   'page.tsx',
  ],
@@ -32,12 +35,15 @@ test('no privileged admin HTTP route is accidentally mounted',()=>{
 
 test('privileged routes stay explicitly disabled without an approved BFF rollout',()=>{
  for(const route of [
+  'api/auth/login/route.ts',
   'api/auth/logout/route.ts',
+  'api/moderation/cases/[id]/claim/route.ts',
   'api/moderation/cases/route.ts',
   'api/moderation/cases/[id]/decision/route.ts',
   'api/moderation/cases/[id]/offer-advance/route.ts',
   'api/moderation/cases/[id]/offer-decision/route.ts',
   'api/moderation/reviews/[id]/decision/route.ts',
+  'login/page.tsx',
   'moderation/page.tsx',
  ]){
   const source=readFileSync(join(root,route),'utf8');
@@ -95,4 +101,26 @@ test('review reason strict mode and UI preserve mandatory hide selection',()=>{
  assert.ok(component.includes("action==='HIDE'&&!hideReason"));
  assert.ok(component.includes("action==='PUBLISH'?'POLICY_COMPLIANT'"));
  assert.ok(component.includes('reason_code:reason'));
+});
+
+test('admin login is pre-auth but strictly same-origin, JSON-only and keeps secrets in sealed cookies',()=>{
+ const source=readFileSync(join(root,'api/auth/login/route.ts'),'utf8');
+ assert.match(source,/SERVICES_ADMIN_ENABLE_LOGIN!=='enabled'/);
+ assert.match(source,/!origin\|\|origin!==request\.nextUrl\.origin/);
+ assert.match(source,/site!==null&&site!=='same-origin'/);
+ assert.match(source,/application\\\/json/);
+ assert.match(source,/Number\(length\)>512/);
+ assert.match(source,/trustedAdminNetworkProof\(request\.headers\.get\('x-services-network-proof'\)/);
+ assert.match(source,/sealAdminLoginState\(/);
+ assert.match(source,/httpOnly:true,secure:true,sameSite:'strict'/);
+ // The browser only learns the next step, never a challenge id or token.
+ assert.doesNotMatch(source,/reply\(200,\{[^}]*(?:challenge|token|session)/i);
+ assert.doesNotMatch(source,/NEXT_PUBLIC_/);
+});
+
+test('taking a case needs the admin session, CSRF and an exact same-origin POST',()=>{
+ const source=readFileSync(join(root,'api/moderation/cases/[id]/claim/route.ts'),'utf8');
+ assert.match(source,/!origin\|\|origin!==request\.nextUrl\.origin/);
+ assert.match(source,/verifyModerationCsrf\(sealed,request\.headers\.get\('x-services-admin-csrf'\)\)/);
+ assert.match(source,/claimAdminModerationCase\(bearer,id\)/);
 });

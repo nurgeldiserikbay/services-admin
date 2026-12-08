@@ -91,9 +91,28 @@ supplied through a secret manager (never committed):
 - Backend: `SERVICES_ENABLE_PLATFORM_ADMIN_LOGOUT_HTTP=enabled`
 - Backend: `PLATFORM_ADMIN_SESSION_HMAC_KEY` — canonical base64 of 32 bytes
 
-**Do not enable these flags yet.** The platform still lacks a complete,
-verified privileged login and MFA issuance flow, and no public UI should
-accept raw admin bearer tokens. Backend roles, scopes, session expiry and
+### Staff sign-in (2026-12-08)
+
+`/login` signs staff in with three steps, all handled server side by
+`POST /api/auth/login`: work email -> code from the email -> code from an
+authenticator app. Between steps the challenge and the fresh account session
+live only in an encrypted, HttpOnly, 5-minute `__Host-services-admin-login`
+cookie; the browser only learns which step comes next. The last step stores
+the 15-minute admin session in `__Host-services-admin-session`.
+
+Extra configuration: `SERVICES_ADMIN_ENABLE_LOGIN=enabled`,
+`SERVICES_ADMIN_ENABLE_PRIVATE_MFA_EXCHANGE=enabled`, `ACCOUNT_LOGIN_BFF_KEY`,
+`ACCOUNT_NETWORK_ATTESTATION_KEY` (the ingress must strip any client
+`x-services-network-proof` and sign the real client network on
+`/api/auth/login`), `ADMIN_MFA_BFF_KEY`. Staff are created on the backend with
+`npm run admin:staff` (see the backend README).
+
+The moderation page now starts with **Свободные кейсы**: open cases nobody
+holds, each with a "Взять" button (`POST /api/moderation/cases/{id}/claim`,
+session + CSRF). A taken case then appears in the usual case list with its
+decision forms.
+
+No public UI accepts raw admin bearer tokens. Backend roles, scopes, session expiry and
 MFA freshness must remain authoritative for each privileged read. Before
 production rollout, verify both repos' CI, database migrations, runtime
 integration, negative-path tests and secure cookie behavior on HTTPS.
