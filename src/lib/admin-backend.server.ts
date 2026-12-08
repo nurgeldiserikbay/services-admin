@@ -358,3 +358,69 @@ export async function fetchAdminReviewQueue(
     return validateAdminReviewQueue(payload);
   }catch{return null;}
 }
+
+export type ModerationQueueItem=Readonly<{id:string;subjectKind:ModerationCase['subjectKind'];state:'triage'|'in_review'|'decision'|'appeal';createdAt:string;assignee:'me'|'other'|'none'}>;
+const QUEUE_STATES=new Set(['triage','in_review','decision','appeal']);
+const ASSIGNEES=new Set(['me','other','none']);
+
+/** Strict shape check of the backend queue snapshot; anything else is dropped. */
+export function validateModerationQueue(payload:unknown):{items:ModerationQueueItem[]}|null{
+ if(!payload||typeof payload!=='object'||Array.isArray(payload)||
+    Object.keys(payload).length!==1||!Object.hasOwn(payload,'items'))return null;
+ const raw=(payload as {items:unknown}).items;
+ if(!Array.isArray(raw)||raw.length>100)return null;
+ const seen=new Set<string>();
+ const items:ModerationQueueItem[]=[];
+ for(const item of raw){
+  if(!item||typeof item!=='object'||Array.isArray(item)||
+     Object.keys(item).sort().join(',')!=='assignee,createdAt,id,state,subjectKind')return null;
+  const row=item as Record<string,unknown>;
+  if(typeof row.id!=='string'||!UUID.test(row.id)||seen.has(row.id.toLowerCase())||
+     typeof row.subjectKind!=='string'||!KINDS.has(row.subjectKind)||
+     typeof row.state!=='string'||!QUEUE_STATES.has(row.state)||
+     typeof row.assignee!=='string'||!ASSIGNEES.has(row.assignee)||
+     typeof row.createdAt!=='string'||!Number.isFinite(Date.parse(row.createdAt))||
+     new Date(row.createdAt).toISOString()!==row.createdAt)return null;
+  seen.add(row.id.toLowerCase());
+  items.push({id:row.id,subjectKind:row.subjectKind as ModerationQueueItem['subjectKind'],
+   state:row.state as ModerationQueueItem['state'],createdAt:row.createdAt,
+   assignee:row.assignee as ModerationQueueItem['assignee']});
+ }
+ return {items};
+}
+
+async function privateAdminCall(bearer:unknown,path:string,method:'GET'|'POST',max:number):Promise<{status:number;body:unknown}|null>{
+ const origin=adminBackendOrigin(process.env.SERVICES_BACKEND_INTERNAL_ORIGIN);
+ if(!origin||typeof bearer!=='string'||!TOKEN.test(bearer))return null;
+ try{
+  const response=await fetch(origin+path,{
+   method,headers:{Authorization:'Bearer '+bearer,Accept:'application/json'},
+   cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(5000),
+  });
+  const cache=response.headers.get('cache-control')??'';
+  if(response.status!==200||!/(?:^|,)\s*no-store\s*(?:,|$)/i.test(cache)||
+     !/^application\/json(?:\s*;|\s*$)/i.test(response.headers.get('content-type')??'')){
+   try{void response.body?.cancel().catch(()=>{});}catch{/* closed */}
+   return {status:response.status,body:null};
+  }
+  const text=await response.text();
+  if(text.length>max)return null;
+  return {status:200,body:JSON.parse(text)};
+ }catch{return null;}
+}
+
+/** Open cases (oldest first) with whether nobody, the caller or someone else holds each. */
+export async function fetchAdminModerationQueue(bearer:unknown):Promise<{items:ModerationQueueItem[]}|null>{
+ const result=await privateAdminCall(bearer,'/v1/admin/moderation/queue','GET',32_768);
+ return result?.status===200?validateModerationQueue(result.body):null;
+}
+
+/** Take an open case. 'taken' = it is now the caller's; 'conflict' = someone else holds it. */
+export async function claimAdminModerationCase(bearer:unknown,caseId:string):Promise<'taken'|'conflict'|'unavailable'>{
+ if(!UUID.test(caseId))return 'unavailable';
+ const result=await privateAdminCall(bearer,'/v1/admin/moderation/cases/'+caseId.toLowerCase()+'/claim','POST',256);
+ if(result?.status===409)return 'conflict';
+ const body=result?.body as Record<string,unknown>|null|undefined;
+ return result?.status===200&&body&&Object.keys(body).sort().join(',')==='assignee,id'&&
+  body.assignee==='me'&&typeof body.id==='string'&&body.id.toLowerCase()===caseId.toLowerCase()?'taken':'unavailable';
+}

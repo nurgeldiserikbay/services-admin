@@ -75,7 +75,7 @@ export function ModerationQueue({items,decisionCsrf=null,offerDecisionCsrf=null,
             <td>{labels[item.subjectKind]}</td>
             <td><span className={styles.state}>{states[item.state]}</span></td>
             <td><time dateTime={item.createdAt}>
-              {new Date(item.createdAt).toLocaleString('kk-KZ',{timeZone:'UTC'})} UTC
+              {item.createdAt.slice(0,16).replace('T',' ')} UTC
             </time></td>
             <td><code className={styles.caseId} aria-label={`Жазба идентификаторы: ${item.id}`}>{item.id}</code></td>
             {(decisionCsrf||offerDecisionCsrf||offerAdvanceCsrf)&&<td>{item.state==='decision'&&item.subjectKind==='professional'&&decisionCsrf?<ModerationDecisionForm caseId={item.id} csrf={decisionCsrf}/>:item.state==='decision'&&item.subjectKind==='offer'&&offerDecisionCsrf?<OfferModerationDecisionForm key={item.id+':'+(offerDetails[item.id]?.offer_revision??'unavailable')} caseId={item.id} csrf={offerDecisionCsrf} detail={offerDetails[item.id]??null}/>:item.subjectKind==='offer'&&(item.state==='triage'||item.state==='in_review')&&offerAdvanceCsrf?<OfferReviewAdvanceForm key={item.id+':'+item.state+':'+(offerDetails[item.id]?.offer_revision??'unavailable')} caseId={item.id} csrf={offerAdvanceCsrf} detail={offerDetails[item.id]??null} state={item.state}/>:null}</td>}
